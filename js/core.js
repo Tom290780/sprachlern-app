@@ -74,7 +74,7 @@ const KEY = 'polyglott-v1';
 const DEF = () => ({
   v: 1, active: null,
   settings: {
-    goalMin: 15, newPerDay: 10, rate: 0.9, autoSpeak: true, romanize: true, voice: {},
+    goalMin: 15, newPerDay: 10, assistant: 'chatgpt', rate: 0.9, autoSpeak: true, romanize: true, voice: {},
     ai: { provider: 'none', gemini: { key: '', model: 'gemini-flash-latest' }, groq: { key: '', model: 'llama-3.3-70b-versatile' },
       openai: { url: 'http://localhost:11434/v1', key: '', model: 'llama3.2' }, webllm: { model: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC' } }
   },

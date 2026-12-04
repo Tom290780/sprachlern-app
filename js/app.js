@@ -88,7 +88,6 @@ function vHeute() {
   const nextUnit = UNIT_TITLES.findIndex((u, i) => CONCEPTS.some(c => c.unit === i + 1 && !(L().cards[c.id]?.reps > 0)));
   let tips = '';
   if (l === 'ko' && !Object.keys(L().hangul).length) tips += '<div class="notice info"><b>Tipp:</b> Lerne zuerst die koreanische Schrift Hangul. Das dauert nur wenige Sitzungen. <a href="#lektionen" data-act="openHangul">Zum Hangul-Kurs</a></div>';
-  if (!aiOn()) tips += '<div class="notice"><b>Tutor und Gespräche</b> brauchen eine KI. Die lässt sich kostenlos einrichten: <a href="#einstellungen">Einstellungen öffnen</a></div>';
   if (!storageOK) tips += '<div class="notice">Dein Browser erlaubt hier keine Speicherung. Der Fortschritt geht beim Schließen verloren.</div>';
   return '<section class="hero"><div><h1>' + head + '</h1><p>' + sub + '</p><div class="row">' +
     (due + nl ? '<button class="btn pri big" data-act="start">Tageslektion starten</button>' : '<a class="btn pri big" href="#sprechen">Gespräch üben</a>') +
@@ -137,9 +136,10 @@ function vHangul() {
     '<div class="card soft"><h3>Schlusskonsonanten (Batchim)</h3><p class="small">Am Silbenende werden Konsonanten nicht ausgesprochen, sondern „angehalten“. Es bleiben nur 7 Laute: k, n, t, l, m, p, ng. Beispiel: 밥 (bap, Reis), 옷 (ot, Kleidung). Folgt eine Silbe mit stummem ㅇ, rutscht der Konsonant hinüber: 먹어요 = meo-geo-yo.</p><button class="btn sm" data-act="hangulQuiz" data-g="9">Gemischtes Quiz mit allen Zeichen</button></div>';
 }
 function vLesen() {
-  const r = ui.reading;
+  const r = ui.reading = ui.reading || L().reading || null;
   return '<button class="btn ghost sm" data-act="backL">' + IC.back + ' Alle Lektionen</button><h1 style="margin-top:8px">Lesen und Hören</h1>' +
-    '<div class="card soft"><label class="f" for="rdTopic">Thema (optional)</label><input id="rdTopic" type="text" placeholder="z. B. Ein Tag in Paris, Frühstück, Mein Hobby"><div class="row" style="margin-top:12px"><button class="btn pri" data-act="genReading"' + (ui.busy ? ' disabled' : '') + '>' + IC.spark + (ui.busy ? ' Wird geschrieben …' : ' Neuen Text erstellen') + '</button><span class="small muted">Niveau: ' + cefr() + '</span></div></div>' +
+    (!aiOn() ? '<div class="card soft"><p class="small">' + esc(asst().name) + ' schreibt dir einen kurzen Text auf deinem Niveau (' + cefr() + '), der vor allem deine gelernten Wörter nutzt.</p><label class="f" for="rdTopic">Thema (optional)</label><input id="rdTopic" type="text" placeholder="z. B. Ein Tag in Paris, Frühstück, Mein Hobby"><ol class="small" style="padding-left:1.2em;margin:12px 0"><li>Tippe auf „Text in ' + esc(asst().name) + ' erstellen“. ' + openHint() + '</li><li>Kopiere die Antwort dort (Kopieren-Symbol unter der Antwort).</li><li>Tippe hier auf „Text übernehmen“.</li></ol><div class="row"><button class="btn pri" data-act="extReading">' + IC.spark + ' Text in ' + esc(asst().name) + ' erstellen</button><button class="btn" data-act="pasteReading">Text übernehmen</button></div></div>' :
+    '<div class="card soft"><label class="f" for="rdTopic">Thema (optional)</label><input id="rdTopic" type="text" placeholder="z. B. Ein Tag in Paris, Frühstück, Mein Hobby"><div class="row" style="margin-top:12px"><button class="btn pri" data-act="genReading"' + (ui.busy ? ' disabled' : '') + '>' + IC.spark + (ui.busy ? ' Wird geschrieben …' : ' Neuen Text erstellen') + '</button><span class="small muted">Niveau: ' + cefr() + '</span></div></div>') +
     (r ? '<div class="card read' + ko() + '"><div class="row between"><h2 style="margin:0">' + esc(r.title) + '</h2><span class="row"><button class="btn sm" data-act="readAll">' + IC.spk + ' Alles vorlesen</button><button class="btn sm" data-act="toggleTr">' + (ui.readTr ? 'Übersetzung aus' : 'Übersetzung an') + '</button></span></div><p class="tiny muted" style="margin:6px 0 12px">Tippe auf einen Satz, um ihn zu hören.</p>' +
       r.sentences.map((s, i) => '<p data-act="sayIdx" data-i="' + i + '">' + esc(s.t) + (ui.readTr ? '<br><span class="small muted" style="font-family:Figtree">' + esc(s.de) + '</span>' : '') + '</p>').join('') + '</div>' +
       (r.words?.length ? '<h3>Wörter aus dem Text</h3><div class="list">' + r.words.map((w, i) => '<div class="li">' + spk(w.w) + '<div class="grow"><div class="w' + ko() + '">' + esc(w.w) + rom(w.w) + '</div><div class="small">' + esc(w.de) + '</div></div><button class="btn sm" data-act="addReadWord" data-i="' + i + '">' + IC.plus + ' Karte</button></div>').join('') + '</div>' : '') +
@@ -174,7 +174,7 @@ function cardEditor(id) {
     '<label class="f" for="ceE">Beispielsatz (optional)</label><input id="ceE" type="text" value="' + esc(it.ex) + '">' +
     '<label class="f" for="ceX">Übersetzung des Beispiels</label><input id="ceX" type="text" value="' + esc(it.exDe) + '">' +
     '<label class="f" for="ceN">Notiz</label><input id="ceN" type="text" value="' + esc(it.note) + '">' +
-    '<div class="row between" style="margin-top:16px"><button class="btn" data-act="aiFill">' + IC.spark + ' Mit KI ergänzen</button><span class="row"><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="saveCard" data-id="' + (id || '') + '">Speichern</button></span></div>');
+    '<div class="row between" style="margin-top:16px">' + (aiOn() ? '<button class="btn" data-act="aiFill">' + IC.spark + ' Mit KI ergänzen</button>' : '<span></span>') + '<span class="row"><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="saveCard" data-id="' + (id || '') + '">Speichern</button></span></div>');
 }
 function addCustom(o, l = S.active) {
   const dup = allItems(l).find(it => norm(it.w) === norm(o.w));
@@ -190,6 +190,7 @@ function vWoerterbuch() {
   return '<h1>Wörterbuch und Übersetzer</h1>' +
     '<div class="seg"><button class="' + (de ? 'on' : '') + '" data-act="dictDir" data-d="de">Deutsch → ' + ln + '</button><button class="' + (!de ? 'on' : '') + '" data-act="dictDir" data-d="t">' + ln + ' → Deutsch</button></div>' +
     '<form id="dictForm" class="row" style="flex-wrap:nowrap"><input id="dictQ" type="search" autocomplete="off" placeholder="' + (de ? 'Wort oder Satz auf Deutsch' : 'Wort oder Satz auf ' + ln) + '" value="' + esc(ui.dictQ) + '" class="' + (de ? '' : ko()) + '"><button class="btn pri" type="submit">Übersetzen</button></form>' +
+    (!aiOn() ? '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="dictExt">' + IC.spark + ' Ausführlich erklären lassen (' + esc(asst().name) + ')</button></div>' : '') +
     '<div id="dictLocal" style="margin-top:14px">' + dictLocal() + '</div><div id="dictRes">' + dictResHTML() + '</div>' +
     (!ui.dictQ && L().dict.length ? '<h3 style="margin-top:20px">Zuletzt gesucht</h3><div class="row">' + L().dict.map(h => '<button class="chip" data-act="dictAgain" data-q="' + esc(h.q) + '" data-d="' + h.d + '">' + esc(h.q) + '</button>').join('') + '</div>' : '');
 }
@@ -236,7 +237,7 @@ async function dictLookup() {
       const list = [d.responseData?.translatedText, ...(d.matches || []).map(m => m.translation)].filter(Boolean);
       const uniq = [...new Map(list.map(t => [norm(t), t])).values()].slice(0, 4);
       if (!uniq.length) throw new Error('Keine Übersetzung gefunden.');
-      ui.dictRes = { q, dir: ui.dictDir, src: 'mm', translations: uniq.map(text => ({ text })), notes: 'Für Beispiele, Grammatik und Aussprache richte in den Einstellungen eine kostenlose KI ein.' };
+      ui.dictRes = { q, dir: ui.dictDir, src: 'mm', translations: uniq.map(text => ({ text })), notes: 'Für Beispiele, Grammatik und Aussprache tippe oben auf „Ausführlich erklären lassen“.' };
     }
   } catch (e) { ui.dictRes = { error: e.message }; }
   ui.dictBusy = false;
@@ -247,8 +248,7 @@ async function dictLookup() {
 function vSprechen() {
   const t = ui.talk;
   return '<div class="seg"><button class="' + (t === 'chat' ? 'on' : '') + '" data-act="talkTab" data-t="chat">Gespräch</button><button class="' + (t === 'tutor' ? 'on' : '') + '" data-act="talkTab" data-t="tutor">Tutor</button></div>' +
-    (!aiOn() ? '<div class="notice"><b>Für Gespräche und den Tutor brauchst du eine KI.</b> Kostenlose Möglichkeiten: Google Gemini oder Groq (kostenloser API-Key, ca. 2 Minuten Einrichtung) oder eine KI direkt im Browser. <a href="#einstellungen">Jetzt einrichten</a></div>' : '') +
-    (t === 'chat' ? vChat() : vTutor());
+    (t === 'chat' ? (aiOn() ? vChat() : vChatExt()) : (aiOn() ? vTutor() : vTutorExt()));
 }
 function vChat() {
   const st = L(), lv = '<label class="f" for="lvl">Dein Niveau</label><select id="lvl" data-set="cefr">' + LEVELS.map(([v, t]) => '<option value="' + v + '"' + (st.cefr === v ? ' selected' : '') + '>' + t + (v === '' ? ' – jetzt ' + level() : '') + '</option>').join('') + '</select>';
@@ -326,6 +326,136 @@ function rerenderTutor() {
   const c = $('#chat'); c?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' });
 }
 
+
+// ===== Externe KI-Apps (ChatGPT, Ecosia, Gemini, Le Chat) =====
+const ASSIST = {
+  chatgpt: { name: 'ChatGPT', url: p => 'https://chatgpt.com/?q=' + encodeURIComponent(p), base: 'https://chatgpt.com/', prefill: true },
+  ecosia: { name: 'Ecosia KI-Chat', base: 'https://www.ecosia.org/' },
+  gemini: { name: 'Gemini', base: 'https://gemini.google.com/app' },
+  lechat: { name: 'Le Chat', url: p => 'https://chat.mistral.ai/chat?q=' + encodeURIComponent(p), base: 'https://chat.mistral.ai/chat', prefill: true },
+  copy: { name: 'deine KI-App' }
+};
+const asst = () => ASSIST[S.settings.assistant] || ASSIST.chatgpt;
+function openHint() {
+  const a = asst();
+  if (a.prefill) return 'Die Anleitung wird kopiert und meist direkt eingefügt. Ist das Eingabefeld leer: lange hineintippen → „Einfügen“ → Senden.';
+  if (S.settings.assistant === 'ecosia') return 'Die Anleitung wird kopiert und Ecosia geöffnet. Wechsle dort zum KI-Chat (Stern-Symbol), tippe lange ins Eingabefeld → „Einfügen“ → Senden.';
+  if (a.base) return 'Die Anleitung wird kopiert und ' + a.name + ' geöffnet. Lange ins Eingabefeld tippen → „Einfügen“ → Senden.';
+  return 'Die Anleitung wird kopiert. Öffne deine KI-App, tippe lange ins Eingabefeld → „Einfügen“ → Senden.';
+}
+function openAssistant(prompt) {
+  const a = asst();
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(prompt).catch(() => promptModal(prompt)); else promptModal(prompt);
+  if (a.base) {
+    let url = a.url ? a.url(prompt) : a.base;
+    if (url.length > 7500) url = a.base;
+    try { window.open(url, '_blank', 'noopener'); } catch (e) { }
+    toast('Anleitung kopiert. ' + a.name + ' wird geöffnet …', 4000);
+  } else toast('Anleitung kopiert. Öffne jetzt deine KI-App und füge sie ein.', 5000);
+  }
+function promptModal(prompt) {
+  modal('<h2>Anleitung kopieren</h2><p class="small">Das automatische Kopieren hat nicht geklappt. Markiere den Text (lange tippen → „Alles auswählen“ → „Kopieren“) und füge ihn in ' + esc(asst().name) + ' ein.</p><textarea id="pmT" readonly style="min-height:200px;font-size:13px">' + esc(prompt) + '</textarea><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" data-act="closeModal">Fertig</button></div>');
+  setTimeout(() => $('#pmT')?.select(), 80);
+}
+function learnerCtx() {
+  const l = S.active, st = L();
+  const known = shuffle(Object.keys(st.cards).filter(id => st.cards[id].reps > 0)).slice(0, 80).map(id => item(id)?.w).filter(Boolean);
+  return 'Ich spreche Deutsch und lerne ' + LANGS[l].name + '. Mein Niveau: ' + cefr() + ' (Europäischer Referenzrahmen' + (cefr() === 'A0' ? ', also absoluter Anfänger' : '') + ').' +
+    (known.length ? ' Diese Wörter kenne ich schon: ' + known.join(', ') + '.' : ' Ich kenne noch kaum Wörter.');
+}
+const koHint = () => S.active === 'ko' ? ' Benutze die höfliche 해요-Form und schreib bei koreanischen Sätzen die Umschrift in lateinischen Buchstaben dazu.' : '';
+const easy = () => ['A0', 'A1'].includes(cefr());
+const CARD_FMT = () => 'Wort oder Ausdruck auf ' + LANGS[S.active].name + ' | Deutsch | kurzer Beispielsatz auf ' + LANGS[S.active].name + ' | deutsche Übersetzung des Beispiels';
+function chatPrompt(sid) {
+  const sc = SCENES.find(s => s.id === sid) || SCENES[0], ln = LANGS[S.active].name;
+  return learnerCtx() + '\n\nLass uns ein Gespräch auf ' + ln + ' als Rollenspiel üben. Situation: ' + sc.t + ' (' + sc.d + '). Du spielst die passende Rolle, z. B. Kellner, Rezeptionistin, Passant oder neue Bekanntschaft. Ich spiele mich selbst.\n\nRegeln:\n' +
+    '1. Sprich mit mir auf ' + ln + ', in 1 bis 3 kurzen Sätzen, passend zu meinem Niveau.' + (easy() ? ' Nutze sehr einfache, häufige Wörter und schreib unter jede deiner Nachrichten die deutsche Übersetzung in Klammern.' : '') + koHint() + '\n' +
+    '2. Stell mir meistens eine einfache Frage, damit das Gespräch weitergeht.\n' +
+    '3. Wenn ich Fehler mache, korrigiere sie kurz, bevor du antwortest: „Korrektur: falsch → richtig“ mit einer kurzen Erklärung auf Deutsch. Wenn alles stimmt, lob mich kurz.\n' +
+    '4. Wenn ich ein Wort nicht weiß, schreibe ich es auf Deutsch. Sag mir dann, wie es auf ' + ln + ' heißt.\n' +
+    '5. Wenn ich „Fertig“ sage oder schreibe, beende das Rollenspiel. Gib mir dann in einem Codeblock meine Fehler und die neuen Wörter aus dem Gespräch als Lernkarten, eine pro Zeile, genau in diesem Format:\n' + CARD_FMT() + '\n\nFang jetzt bitte an und begrüße mich.';
+}
+function tutorPrompt(q) {
+  const ln = LANGS[S.active].name;
+  return learnerCtx() + '\n\nSei mein geduldiger, motivierender Sprachlehrer für ' + ln + '. Erkläre auf Deutsch, klar und knapp, mit kurzen Beispielen auf ' + ln + ' und deutscher Übersetzung.' + (S.active === 'ko' ? ' Gib bei koreanischen Beispielen die Umschrift an.' : '') +
+    ' Nutze bewährte Lernmethoden: Stell am Ende eine kleine Übungsfrage, verknüpfe Neues mit Bekanntem und dem Deutschen, gib Eselsbrücken. Wenn ich Übungen beantworte, korrigiere freundlich und erkläre meine Fehler.\n\nMeine Frage: ' + q;
+}
+function readingPrompt(topic) {
+  const ln = LANGS[S.active].name;
+  return learnerCtx() + '\n\nSchreib mir einen kurzen, interessanten Lesetext auf ' + ln + ' für mein Niveau' + (topic ? ' zum Thema „' + topic + '“' : ' über ein Alltagsthema') + '. ' + (easy() ? '5 bis 7 sehr kurze, einfache Sätze im Präsens. ' : '6 bis 10 Sätze. ') + 'Etwa 90 % der Wörter sollen Wörter sein, die ich schon kenne, oder sehr häufige Wörter.' + (S.active === 'ko' ? ' Benutze die höfliche 해요-Form.' : '') +
+    '\n\nAntworte NUR mit einem Codeblock in genau diesem Format, ohne weitere Erklärungen:\nTITEL: Titel auf ' + ln + '\nS: ein Satz auf ' + ln + ' | deutsche Übersetzung\n(eine S-Zeile pro Satz)\nW: wichtiges neues Wort auf ' + ln + ' | Deutsch\n(3 bis 6 W-Zeilen)\nF: einfache Verständnisfrage auf Deutsch | Antwort auf Deutsch\n(2 bis 3 F-Zeilen)';
+}
+function packPrompt(topic, n) {
+  const ln = LANGS[S.active].name;
+  return learnerCtx() + '\n\nErstelle ' + n + ' nützliche, häufige Wörter oder Ausdrücke auf ' + ln + ' zum Thema „' + topic + '“, passend zu meinem Niveau. Lass Wörter weg, die ich schon kenne.' + (S.active === 'fr' || S.active === 'nl' ? ' Schreib Nomen immer mit Artikel.' : '') + (S.active === 'ko' ? ' Benutze in Beispielen die höfliche 해요-Form.' : '') +
+    '\n\nAntworte NUR mit einem Codeblock, eine Zeile pro Wort, genau in diesem Format:\n' + CARD_FMT();
+}
+function dictPrompt(q, de) {
+  const ln = LANGS[S.active].name;
+  return 'Ich spreche Deutsch und lerne ' + ln + ' (Niveau ' + cefr() + '). Erkläre mir bitte kurz ' + (de ? 'wie man „' + q + '“ auf ' + ln + ' sagt' : 'was „' + q + '“ (' + ln + ') auf Deutsch bedeutet') + ': die häufigsten Übersetzungen (mit Wortart, ggf. Artikel/Geschlecht, förmlich oder locker), ein Aussprache-Hinweis für Deutschsprachige, zwei kurze Beispielsätze mit Übersetzung und Hinweise auf typische Fehler.' + (S.active === 'ko' ? ' Gib die Umschrift an.' : '') +
+    '\n\nGib zum Schluss in einem Codeblock die wichtigsten Übersetzungen als Lernkarten, eine pro Zeile, in genau diesem Format:\n' + CARD_FMT();
+}
+function parseCardLines(t) {
+  const out = [];
+  for (let ln of String(t || '').split('\n')) {
+    ln = ln.trim();
+    if (!ln.includes('|') || /^\|?\s*:?-{3,}/.test(ln)) continue;
+    ln = ln.replace(/^[-*•]\s+/, '').replace(/^\|/, '').replace(/\|$/, '').replace(/^[A-ZÄÖÜ]{1,5}:\s*/, '');
+    const p = ln.split('|').map(x => x.trim().replace(/^\*\*(.*)\*\*$/, '$1').replace(/^`(.*)`$/, '$1'));
+    if (p.length < 2 || !p[0] || !p[1]) continue;
+    if (/^(wort|word|ausdruck)/i.test(p[0]) && /deutsch/i.test(p[1])) continue;
+    out.push({ w: p[0], de: p[1], ex: p[2] || '', exDe: p[3] || '' });
+  }
+  return out;
+}
+function parseReading(t) {
+  const r = { title: '', sentences: [], words: [], questions: [] };
+  for (let ln of String(t || '').split('\n')) {
+    ln = ln.trim().replace(/^\*\*|\*\*$/g, ''); if (!ln || ln.startsWith('```')) continue;
+    const m = ln.match(/^(TITEL|TITLE|S|W|F)\s*:\s*(.*)$/i);
+    const body = m ? m[2] : ln, [a, b] = body.split('|').map(x => (x || '').trim());
+    const k = m ? m[1].toUpperCase() : (body.includes('|') ? 'S' : '');
+    if (k === 'TITEL' || k === 'TITLE') r.title = a;
+    else if (k === 'S' && a) r.sentences.push({ t: a, de: b || '' });
+    else if (k === 'W' && a) r.words.push({ w: a, de: b || '' });
+    else if (k === 'F' && a) r.questions.push({ q: a, a: b || '' });
+  }
+  if (!r.title) r.title = 'Lesetext';
+  return r.sentences.length ? r : null;
+}
+function pasteModal(title, hint, cb) {
+  ui.pasteCb = cb;
+  modal('<h2>' + esc(title) + '</h2><p class="small">' + hint + '</p><button class="btn wide" data-act="clipPaste" style="margin-bottom:10px">Aus Zwischenablage einfügen</button><textarea id="pasteT" placeholder="… oder hier lange tippen → Einfügen" style="min-height:140px"></textarea><div id="pasteRes"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="pasteOk" id="pasteGo">Übernehmen</button></div>');
+}
+function importCards(hint) {
+  pasteModal('Karten übernehmen', hint || 'Kopiere die Lernkarten-Liste aus ' + esc(asst().name) + ' (Kopieren-Symbol unter der Antwort) und füge sie hier ein.', txt => {
+    const list = parseCardLines(txt);
+    if (!list.length) return toast('Keine Karten erkannt. Erwartet werden Zeilen wie: Wort | Deutsch | Beispiel | Übersetzung', 6000);
+    ui.pack = list;
+    $('#pasteRes').innerHTML = '<p class="small" style="margin-top:12px"><b>' + list.length + ' Karten erkannt.</b> Wähle aus, welche du lernen willst:</p><div class="list" style="max-height:40vh;overflow:auto">' + list.map((o, i) => '<label class="li" style="cursor:pointer"><input type="checkbox" value="' + i + '" checked style="width:20px;height:20px;accent-color:var(--acc)"><div class="grow"><div class="w' + ko() + '">' + esc(o.w) + '</div><div class="small">' + esc(o.de) + '</div>' + (o.ex ? '<div class="tiny muted' + ko() + '">' + esc(o.ex) + '</div>' : '') + '</div></label>').join('') + '</div>';
+    const g = $('#pasteGo'); g.textContent = 'Auswahl hinzufügen'; g.dataset.act = 'packAdd';
+  });
+}
+function vChatExt() {
+  const st = L(), a = esc(asst().name), sc = SCENES.find(s => s.id === st.extScene);
+  const lv = '<label class="f" for="lvl">Dein Niveau</label><select id="lvl" data-set="cefr">' + LEVELS.map(([v, t]) => '<option value="' + v + '"' + (st.cefr === v ? ' selected' : '') + '>' + t + (v === '' ? ' – jetzt ' + level() : '') + '</option>').join('') + '</select>';
+  return '<h1>Gespräche üben</h1><p class="muted">Du übst mit ' + a + '. Polyglott schreibt die Anleitung dafür: Rolle, dein Niveau, deine gelernten Wörter und dass deine Fehler korrigiert werden.</p>' + lv +
+    (sc ? '<div class="card" style="margin-top:16px;border:2px solid var(--acc)"><h2>' + sc.t + '</h2><ol class="small" style="padding-left:1.2em">' +
+      '<li>Tippe auf <b>„In ' + a + ' starten“</b>. ' + openHint() + '</li>' +
+      '<li>Antworte schriftlich oder tippe in ' + a + ' auf das <b>Sprach-Symbol</b> und sprich frei, wie am Telefon.</li>' +
+      '<li>Sag oder schreib zum Schluss <b>„Fertig“</b>. Dann bekommst du deine Fehler und neuen Wörter als Liste. Kopiere sie und tippe hier auf <b>„Karten übernehmen“</b>, damit sie in deine Wiederholungen kommen.</li></ol>' +
+      '<div class="row"><button class="btn pri big" data-act="extChat" data-s="' + sc.id + '">In ' + a + ' starten</button><button class="btn" data-act="importCards">Karten übernehmen</button></div></div>' : '') +
+    '<h3 style="margin-top:20px">' + (sc ? 'Andere Situation' : 'Situation wählen') + '</h3><div class="grid2">' + SCENES.map(s => '<button class="unit" style="grid-template-columns:minmax(0,1fr);margin:0' + (s.id === st.extScene ? ';border-color:var(--acc);background:var(--acc-soft)' : '') + '" data-act="extScene" data-s="' + s.id + '"><span><b>' + s.t + '</b><br><span class="small muted">' + s.d + '</span></span></button>').join('') + '</div>';
+}
+function vTutorExt() {
+  const a = esc(asst().name);
+  return '<h1>Dein Tutor</h1><p class="muted">Dein Tutor ist ' + a + '. Polyglott gibt deine Frage zusammen mit deinem Niveau (' + cefr() + ') und deinen gelernten Wörtern weiter. So bekommst du Erklärungen auf Deutsch, die zu dir passen, mit Beispielen und kleinen Übungen.</p>' +
+    '<form id="tutorForm"><label class="f" for="tutorIn">Deine Frage</label><textarea id="tutorIn" placeholder="z. B. Wann benutze ich … ?"></textarea><button class="btn pri big" type="submit" style="margin-top:12px">In ' + a + ' fragen</button></form>' +
+    '<p class="small muted" style="margin-top:10px">' + openHint() + '</p>' +
+    '<h3 style="margin-top:18px">Schnellstart</h3><div class="row">' + TUTOR_QUICK.map(q => '<button class="chip" data-act="tutorQuick" data-q="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' +
+    '<div class="card soft" style="margin-top:18px"><h3>Neue Wörter aus dem Tutor-Gespräch?</h3><p class="small">Bitte ' + a + ' am Ende: „Gib mir die neuen Wörter als Lernkarten im Format Wort | Deutsch | Beispiel | Übersetzung.“ Dann kopieren und hier übernehmen.</p><button class="btn" data-act="importCards">Karten übernehmen</button></div>';
+}
+
 // ===== Ansicht: Einstellungen =====
 function vEinstellungen() {
   const s = S.settings, A = s.ai, p = A.provider, l = S.active;
@@ -351,9 +481,12 @@ function vEinstellungen() {
     '<label class="row" style="min-height:44px"><input type="checkbox" data-set="romanize"' + (s.romanize ? ' checked' : '') + ' style="width:22px;height:22px;accent-color:var(--acc)"> Koreanisch: Umschrift in lateinischen Buchstaben anzeigen</label>' +
     (l ? '<label class="f" for="sv">Stimme für ' + LANGS[l].name + '</label>' + (vs.length ? '<div class="row" style="flex-wrap:nowrap"><select id="sv" data-set="voice.' + l + '"><option value="">Automatisch</option>' + vs.map(v => '<option value="' + esc(v.voiceURI) + '"' + (s.voice[l] === v.voiceURI ? ' selected' : '') + '>' + esc(v.name) + ' (' + esc(v.lang) + ')</option>').join('') + '</select><button class="btn" data-act="say" data-t="' + esc(clean(VOCAB[l].c1.ex)) + '" data-l="' + l + '">Test</button></div>' : '<div class="notice">Auf diesem Gerät wurde keine Stimme für ' + LANGS[l].name + ' gefunden. Installiere sie in den Systemeinstellungen unter Sprache/Text-zu-Sprache oder nutze Chrome bzw. Edge.</div>') : '') +
     '<p class="tiny muted">Spracherkennung: ' + (SR ? 'verfügbar' : 'in diesem Browser nicht verfügbar (Chrome, Edge oder Safari nutzen)') + '.</p></div>' +
-    '<div class="card"><h2>KI-Tutor (kostenlos)</h2><p class="small muted">Die KI wird für Tutor, Gespräche, Wörterbuch-Details, Lesetexte und Wortpakete genutzt. Alles andere funktioniert auch ohne. Schlüssel bleiben nur in diesem Browser gespeichert.</p>' +
+    '<div class="card"><h2>KI-Assistent</h2><p class="small">Für Gespräche, Tutor, Lesetexte, Wortpakete und ausführliche Wörterbuch-Erklärungen nutzt Polyglott eine kostenlose KI-App deiner Wahl. Polyglott schreibt die passende Anleitung und öffnet die App. Dort kannst du auch per Sprache üben.</p>' +
+    '<label class="f" for="as">Meine KI-App</label><select id="as" data-set="assistant">' + Object.entries({ chatgpt: 'ChatGPT (empfohlen, Text wird direkt eingefügt)', ecosia: 'Ecosia KI-Chat', gemini: 'Gemini', lechat: 'Le Chat (Mistral)', copy: 'Andere KI-App (nur kopieren)' }).map(([k, t]) => '<option value="' + k + '"' + ((s.assistant || 'chatgpt') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' +
+    '<p class="tiny muted" style="margin-top:8px">Tipp: Für Sprechübungen ist ChatGPT mit seinem Sprachmodus besonders gut.</p></div>' +
+    '<details class="card"><summary style="cursor:pointer;min-height:32px"><b>Für Fortgeschrittene: KI direkt in der App</b> <span class="small muted">(API-Schlüssel, eigener PC)</span></summary><p class="small muted" style="margin-top:10px">Statt einer KI-App kann Polyglott auch direkt eine KI ansprechen. Diese Schnittstellen sind meist für Entwickler gedacht. Prüfe die Nutzungsbedingungen des Anbieters. Ist hier ein Anbieter gewählt, laufen Gespräche und Tutor direkt in Polyglott.</p>' +
     '<label class="f" for="ap">Anbieter</label><select id="ap" data-set="ai.provider" data-rerender>' + Object.entries({ none: 'Keine KI', gemini: 'Google Gemini – beste Qualität, kostenloser Key (empfohlen)', groq: 'Groq – sehr schnell, kostenloser Key', webllm: 'Im Browser (WebLLM) – privat, ohne Konto', openai: 'Ollama / OpenAI-kompatibel – auf deinem PC' }).map(([k, t]) => '<option value="' + k + '"' + (p === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' +
-    (prov[p] ? '<div style="margin-top:12px">' + prov[p] + '</div><div class="row" style="margin-top:14px"><button class="btn pri" data-act="testAI">Verbindung testen</button><span id="aiTest" class="small"></span></div>' : '') + '</div>' +
+    (prov[p] ? '<div style="margin-top:12px">' + prov[p] + '</div><div class="row" style="margin-top:14px"><button class="btn pri" data-act="testAI">Verbindung testen</button><span id="aiTest" class="small"></span></div>' : '') + '</details>' +
     '<div class="card"><h2>Daten</h2><p class="small muted">Dein Fortschritt wird nur auf diesem Gerät gespeichert. Mit Export und Import überträgst du ihn auf ein anderes Gerät oder sicherst ihn. API-Keys werden nicht exportiert.</p><div class="row"><button class="btn" data-act="exportData">Exportieren</button><button class="btn" data-act="importData">Importieren</button>' + (l ? '<button class="btn" data-act="resetLang" style="color:var(--bad)">' + LANGS[l].name + ' zurücksetzen</button>' : '') + '</div></div>' +
     '<div class="card soft"><h2>Die Lernmethode</h2><ul class="small" style="padding-left:1.2em;margin:0">' +
     '<li><b>Verteilte Wiederholung mit FSRS:</b> Ein modernes Gedächtnismodell berechnet für jedes Wort Stabilität und Schwierigkeit und plant die Wiederholung so, dass du dich mit etwa 90 % Wahrscheinlichkeit erinnerst.</li>' +
@@ -590,7 +723,21 @@ const ACT = {
     const ids = CONCEPTS.filter(c => c.unit === +el.dataset.u).map(c => c.id);
     for (const id of ids) { if (view !== 'lektionen' || ui.unit !== +el.dataset.u) break; await new Promise(r => { say(clean(item(id).w)); setTimeout(r, 1700); }); }
   },
-  askTutor: el => { ui.talk = 'tutor'; location.hash = 'sprechen'; setTimeout(() => tutorSend(el.dataset.q), 50); },
+  askTutor: el => { if (!aiOn()) return openAssistant(tutorPrompt(el.dataset.q)); ui.talk = 'tutor'; location.hash = 'sprechen'; setTimeout(() => tutorSend(el.dataset.q), 50); },
+  extScene: el => { L().extScene = el.dataset.s; save(); render(); scrollTo(0, 0); },
+  extChat: el => openAssistant(chatPrompt(el.dataset.s)),
+  extReading: () => openAssistant(readingPrompt($('#rdTopic')?.value.trim())),
+  pasteReading: () => pasteModal('Lesetext übernehmen', 'Kopiere die Antwort aus ' + esc(asst().name) + ' (Kopieren-Symbol unter der Antwort) und füge sie hier ein.', txt => {
+    const r = parseReading(txt);
+    if (!r) return toast('Kein Text erkannt. Erwartet werden Zeilen wie „S: Satz | Übersetzung“.', 6000);
+    ui.reading = L().reading = r; ui.readTr = false; save(); closeModal(); render(); scrollTo(0, 0);
+  }),
+  importCards: () => importCards(),
+  clipPaste: async () => { try { const t = await navigator.clipboard.readText(); if (!t) throw 0; $('#pasteT').value = t; } catch (e) { toast('Zugriff auf die Zwischenablage nicht möglich. Bitte lange ins Feld tippen → Einfügen.', 5000); $('#pasteT').focus(); } },
+  pasteOk: () => ui.pasteCb?.($('#pasteT').value),
+  packAdd: () => { const sel = $$('#pasteRes input:checked, #apRes input:checked').map(c => ui.pack[+c.value]); sel.forEach(o => addCustom(o)); closeModal(); render(); toast(sel.length + ' Wörter hinzugefügt. Sie kommen in deinen nächsten Lerneinheiten.'); },
+  dictExt: () => { const q = ($('#dictQ')?.value || '').trim(); if (!q) return toast('Gib zuerst ein Wort oder einen Satz ein.'); openAssistant(dictPrompt(q, ui.dictDir === 'de')); setTimeout(() => importCards('Wenn du die Lernkarten aus ' + esc(asst().name) + ' übernehmen möchtest: dort kopieren und hier einfügen.'), 400); },
+  aiPackExt: () => { const t = $('#apT').value.trim(); if (!t) return toast('Bitte ein Thema eingeben.'); openAssistant(packPrompt(t, $('#apN').value)); importCards('Wenn ' + esc(asst().name) + ' die Liste erstellt hat: dort kopieren (Kopieren-Symbol unter der Antwort) und hier einfügen.'); },
   hangulQuiz: el => hangulSession(+el.dataset.g),
   genReading: async () => {
     const topic = $('#rdTopic')?.value.trim();
@@ -600,7 +747,7 @@ const ACT = {
     try {
       const j = await aiJSON('You write graded readers for German-speaking language learners. Answer only with JSON.', [{ role: 'user', content: 'Write a short, engaging text in ' + ln + ' for a learner at CEFR level ' + lv + '. ' + (lv === 'A0' || lv === 'A1' ? '5-7 very short, simple sentences in present tense. ' : '6-10 sentences. ') + (topic ? 'Topic: ' + topic + '. ' : 'Choose an everyday topic. ') + (known.length ? 'Mainly use these known words (about 90% of the text should be known or very common words): ' + known.join(', ') + '. ' : 'Use only the most frequent basic words. ') + (S.active === 'ko' ? 'Use polite 해요 style. ' : '') + 'Return JSON: {"title":"title in ' + ln + '","sentences":[{"t":"sentence","de":"German translation"}],"words":[{"w":"new or important word (dictionary form)","de":"German"}],"questions":[{"q":"simple comprehension question in German","a":"answer in German"}]} with 3-6 words and 2-3 questions.' }], { temp: 0.8 });
       if (!j.sentences?.length) throw new Error('Die KI hat keinen Text geliefert. Bitte nochmal versuchen.');
-      ui.reading = { title: j.title || 'Lesetext', sentences: j.sentences.filter(s => s && s.t), words: (j.words || []).filter(w => w && w.w), questions: j.questions || [] }; ui.readTr = false;
+      ui.reading = L().reading = { title: j.title || 'Lesetext', sentences: j.sentences.filter(s => s && s.t), words: (j.words || []).filter(w => w && w.w), questions: j.questions || [] }; ui.readTr = false;
     } catch (e) { toast(e.message, 6000); }
     ui.busy = false; if (view === 'lektionen') render();
   },
@@ -631,6 +778,7 @@ const ACT = {
     delete L().cards[id]; if (!it.builtin) delete L().custom[id]; save(); render();
   },
   aiPack: () => {
+    if (!aiOn()) return modal('<h2>Wortpaket erstellen</h2><p class="small muted">' + esc(asst().name) + ' erstellt dir passende Wörter mit Beispielsätzen zu einem Thema deiner Wahl. Danach übernimmst du die Liste mit einem Tipp in deine Karten.</p><label class="f" for="apT">Thema</label><input id="apT" type="text" placeholder="z. B. Reisen, Arbeit im Büro, Kochen, Gefühle"><label class="f" for="apN">Anzahl</label><select id="apN"><option>10</option><option selected>15</option><option>20</option><option>30</option></select><p class="small muted" style="margin-top:12px">' + openHint() + '</p><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="aiPackExt">' + IC.spark + ' In ' + esc(asst().name) + ' erstellen</button></div>');
     modal('<h2>Wortpaket mit KI</h2><p class="small muted">Die KI erstellt passende Wörter mit Beispielsätzen zu einem Thema deiner Wahl.</p><label class="f" for="apT">Thema</label><input id="apT" type="text" placeholder="z. B. Reisen, Arbeit im Büro, Kochen, Gefühle"><label class="f" for="apN">Anzahl</label><select id="apN"><option>10</option><option selected>15</option><option>20</option></select><div id="apRes"></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-act="closeModal">Schließen</button><button class="btn pri" data-act="aiPackGo" id="apGo">' + IC.spark + ' Erstellen</button></div>');
   },
   aiPackGo: async el => {
@@ -680,7 +828,7 @@ const ACT = {
   },
   useSugg: el => { $('#chatIn').value = el.dataset.t; $('#sugg').innerHTML = ''; $('#chatIn').focus(); say(el.dataset.t); },
   corrCard: el => { const c = L().chat[+el.dataset.i].corr[+el.dataset.k]; addCustom({ w: c.right, de: c.de || c.right, note: c.why || '' }); toast('Korrektur als Karte gespeichert'); el.disabled = true; },
-  tutorQuick: el => { const q = el.dataset.q; if (q.endsWith('…')) { $('#tutorIn').value = q.slice(0, -1); $('#tutorIn').focus(); } else tutorSend(q); },
+  tutorQuick: el => { const q = el.dataset.q; if (q.endsWith('…')) { $('#tutorIn').value = q.slice(0, -1); $('#tutorIn').focus(); } else if (!aiOn()) openAssistant(tutorPrompt(q)); else tutorSend(q); },
   tutorReset: () => { L().tutor = []; save(); render(); },
   saySel: () => { const t = String(getSelection()).trim(); if (t) say(t); else toast('Markiere zuerst einen Text in einer Antwort.'); },
   testAI: async () => {
@@ -800,11 +948,11 @@ document.addEventListener('submit', e => {
   const f = e.target;
   if (f.id === 'dictForm') { ui.dictQ = $('#dictQ').value; dictLookup(); }
   if (f.id === 'chatForm') { const v = $('#chatIn').value.trim(); if (v) { $('#chatIn').value = ''; chatSend(v); } }
-  if (f.id === 'tutorForm') { const v = $('#tutorIn').value.trim(); if (v) { $('#tutorIn').value = ''; tutorSend(v); } }
+  if (f.id === 'tutorForm') { const v = $('#tutorIn').value.trim(); if (!v) return; if (!aiOn()) { openAssistant(tutorPrompt(v)); return; } $('#tutorIn').value = ''; tutorSend(v); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#modal')) return closeModal();
-  if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#chatIn,#tutorIn')) { e.preventDefault(); e.target.form.requestSubmit(); return; }
+  if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#chatIn,#tutorIn') && aiOn()) { e.preventDefault(); e.target.form.requestSubmit(); return; }
   if (!sess || !$('#sess')) return;
   const cur = sess.cur;
   if (e.key === 'Enter') {
