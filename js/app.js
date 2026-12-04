@@ -365,8 +365,8 @@ function learnerCtx() {
 }
 const koHint = () => S.active === 'ko' ? ' Benutze die höfliche 해요-Form und schreib bei koreanischen Sätzen die Umschrift in lateinischen Buchstaben dazu.' : '';
 const easy = () => ['A0', 'A1'].includes(cefr());
-const CARD_FMT = () => 'Wort oder Ausdruck auf ' + LANGS[S.active].name + ' | Deutsch | kurzer Beispielsatz auf ' + LANGS[S.active].name + ' | deutsche Übersetzung des Beispiels\n(Keine Tabelle und keine Nummerierung, sondern ein Codeblock mit reinem Text. Trenne die vier Teile jeweils mit genau einem senkrechten Strich |.)';
-const FIX_REQ = () => 'Gib mir die Liste bitte noch einmal als Codeblock mit reinem Text, ohne Tabelle und ohne Nummerierung. Eine Zeile pro Karte, die vier Teile jeweils mit genau einem senkrechten Strich | getrennt:\n' + 'Wort oder Ausdruck auf ' + LANGS[S.active].name + ' | Deutsch | kurzer Beispielsatz | deutsche Übersetzung';
+const CARD_FMT = () => 'Wort oder Ausdruck auf ' + LANGS[S.active].name + ' | Deutsch | kurzer Beispielsatz auf ' + LANGS[S.active].name + ' | deutsche Übersetzung des Beispiels\n(Keine Tabelle und keine Nummerierung, sondern ein Codeblock mit reinem Text. Trenne die vier Teile jeweils mit genau einem senkrechten Strich |. Schicke die gesamte Liste in einer einzigen Nachricht, nicht aufgeteilt.)';
+const FIX_REQ = () => 'Gib mir die komplette Liste bitte noch einmal in einer einzigen Nachricht als Codeblock mit reinem Text, ohne Tabelle und ohne Nummerierung. Eine Zeile pro Karte, die vier Teile jeweils mit genau einem senkrechten Strich | getrennt:\n' + 'Wort oder Ausdruck auf ' + LANGS[S.active].name + ' | Deutsch | kurzer Beispielsatz | deutsche Übersetzung';
 function chatPrompt(sid) {
   const sc = SCENES.find(s => s.id === sid) || SCENES[0], ln = LANGS[S.active].name;
   return learnerCtx() + '\n\nLass uns ein Gespräch auf ' + ln + ' als Rollenspiel üben. Situation: ' + sc.t + ' (' + sc.d + '). Du spielst die passende Rolle, z. B. Kellner, Rezeptionistin, Passant oder neue Bekanntschaft. Ich spiele mich selbst.\n\nRegeln:\n' +
@@ -473,7 +473,11 @@ function parseReading(t) {
 }
 function pasteModal(title, hint, cb) {
   ui.pasteCb = cb;
-  modal('<h2>' + esc(title) + '</h2><p class="small">' + hint + '</p><button class="btn wide" data-act="clipPaste" style="margin-bottom:10px">Aus Zwischenablage einfügen</button><textarea id="pasteT" placeholder="… oder hier lange tippen → Einfügen" style="min-height:140px"></textarea><div id="pasteRes"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="pasteOk" id="pasteGo">Übernehmen</button></div>');
+  modal('<h2>' + esc(title) + '</h2><p class="small">' + hint + '</p><button class="btn wide" data-act="clipPaste" style="margin-bottom:6px">Aus Zwischenablage einfügen</button><p class="tiny muted" style="margin:0 0 10px">Hat die KI die Antwort auf mehrere Nachrichten verteilt? Kopiere einfach jede Nachricht nacheinander und tippe jedes Mal auf „Aus Zwischenablage einfügen“. Die Teile werden aneinandergehängt.</p><textarea id="pasteT" placeholder="… oder hier lange tippen → Einfügen" style="min-height:140px"></textarea><div id="pasteRes"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="pasteOk" id="pasteGo">Übernehmen</button></div>');
+}
+function resetPaste() {
+  const g = $('#pasteGo'); if (!g || g.dataset.act === 'pasteOk') return;
+  g.dataset.act = 'pasteOk'; g.textContent = 'Übernehmen'; $('#pasteRes').innerHTML = '';
 }
 function importCards(hint) {
   pasteModal('Karten übernehmen', hint || 'Kopiere die Lernkarten-Liste aus ' + esc(asst().name) + ' (Kopieren-Symbol unter der Antwort) und füge sie hier ein.', txt => {
@@ -785,7 +789,7 @@ const ACT = {
   }),
   importCards: () => importCards(),
   fixReq: async () => { try { await navigator.clipboard.writeText(FIX_REQ()); toast('Bitte kopiert. Jetzt in ' + asst().name + ' einfügen und senden.', 5000); } catch (e) { promptModal(FIX_REQ()); } },
-  clipPaste: async () => { try { const t = await navigator.clipboard.readText(); if (!t) throw 0; $('#pasteT').value = t; } catch (e) { toast('Zugriff auf die Zwischenablage nicht möglich. Bitte lange ins Feld tippen → Einfügen.', 5000); $('#pasteT').focus(); } },
+  clipPaste: async () => { try { const t = await navigator.clipboard.readText(); if (!t) throw 0; const a = $('#pasteT'); if (a.value.trim() && a.value.includes(t.trim())) return toast('Dieser Teil ist schon eingefügt.'); const add = !!a.value.trim(); a.value = add ? a.value.replace(/\s+$/, '') + '\n' + t : t; resetPaste(); if (add) toast('Teil angehängt'); } catch (e) { toast('Zugriff auf die Zwischenablage nicht möglich. Bitte lange ins Feld tippen → Einfügen.', 5000); $('#pasteT').focus(); } },
   pasteOk: () => ui.pasteCb?.($('#pasteT').value),
   packAdd: () => {
     $$('#pasteRes .pv').forEach(d => { const o = ui.pack[+d.dataset.i]; $$('input[data-f]', d).forEach(inp => { o[inp.dataset.f] = inp.value.trim(); }); });
@@ -987,6 +991,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'ksearch') { ui.ksearch = t.value; const p = t.selectionStart; $('#view').innerHTML = vKarten(); const n = $('#ksearch'); n.focus(); n.setSelectionRange(p, p); return; }
+  if (t.id === 'pasteT') { resetPaste(); return; }
   if (t.id === 'dictQ') { ui.dictQ = t.value; $('#dictLocal').innerHTML = dictLocal(); return; }
   if (t.matches('textarea#chatIn,textarea#tutorIn')) { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; }
   if (t.dataset.set && t.type === 'range') { const v = +t.value; setPath(t.dataset.set, v); if (t.dataset.out) $('#' + t.dataset.out).textContent = v; }
