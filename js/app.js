@@ -365,7 +365,8 @@ function learnerCtx() {
 }
 const koHint = () => S.active === 'ko' ? ' Benutze die höfliche 해요-Form und schreib bei koreanischen Sätzen die Umschrift in lateinischen Buchstaben dazu.' : '';
 const easy = () => ['A0', 'A1'].includes(cefr());
-const CARD_FMT = () => 'Wort oder Ausdruck auf ' + LANGS[S.active].name + ' | Deutsch | kurzer Beispielsatz auf ' + LANGS[S.active].name + ' | deutsche Übersetzung des Beispiels';
+const CARD_FMT = () => 'Wort oder Ausdruck auf ' + LANGS[S.active].name + ' | Deutsch | kurzer Beispielsatz auf ' + LANGS[S.active].name + ' | deutsche Übersetzung des Beispiels\n(Keine Tabelle und keine Nummerierung, sondern ein Codeblock mit reinem Text. Trenne die vier Teile jeweils mit genau einem senkrechten Strich |.)';
+const FIX_REQ = () => 'Gib mir die Liste bitte noch einmal als Codeblock mit reinem Text, ohne Tabelle und ohne Nummerierung. Eine Zeile pro Karte, die vier Teile jeweils mit genau einem senkrechten Strich | getrennt:\n' + 'Wort oder Ausdruck auf ' + LANGS[S.active].name + ' | Deutsch | kurzer Beispielsatz | deutsche Übersetzung';
 function chatPrompt(sid) {
   const sc = SCENES.find(s => s.id === sid) || SCENES[0], ln = LANGS[S.active].name;
   return learnerCtx() + '\n\nLass uns ein Gespräch auf ' + ln + ' als Rollenspiel üben. Situation: ' + sc.t + ' (' + sc.d + '). Du spielst die passende Rolle, z. B. Kellner, Rezeptionistin, Passant oder neue Bekanntschaft. Ich spiele mich selbst.\n\nRegeln:\n' +
@@ -397,16 +398,36 @@ function dictPrompt(q, de) {
 }
 function parseCardLines(t) {
   const out = [];
-  for (let ln of String(t || '').split('\n')) {
-    ln = ln.trim();
-    if (!ln.includes('|') || /^\|?\s*:?-{3,}/.test(ln)) continue;
-    ln = ln.replace(/^[-*•]\s+/, '').replace(/^\|/, '').replace(/\|$/, '').replace(/^[A-ZÄÖÜ]{1,5}:\s*/, '');
-    const p = ln.split('|').map(x => x.trim().replace(/^\*\*(.*)\*\*$/, '$1').replace(/^`(.*)`$/, '$1'));
-    if (p.length < 2 || !p[0] || !p[1]) continue;
-    if (/^(wort|word|ausdruck)/i.test(p[0]) && /deutsch/i.test(p[1])) continue;
+  const clean1 = x => x.trim().replace(/^\*\*(.*)\*\*$/, '$1').replace(/^\*(.*)\*$/, '$1').replace(/^`(.*)`$/, '$1').replace(/^["„“](.*)["“”]$/, '$1').trim();
+  const isHead = (a, b) => /^(wort|word|ausdruck|vokabel|französisch|englisch|niederländisch|koreanisch|english|français)/i.test(a) && /^(deutsch|bedeutung|german|übersetzung)/i.test(b);
+  const lines = String(t || '').replace(/\r/g, '').split('\n').map(x => x.trim());
+  for (let ln of lines) {
+    if (!ln || ln.startsWith('```') || /^\|?[\s:|-]*-{3,}[\s:|-]*$/.test(ln)) continue;
+    ln = ln.replace(/^(?:[-*•]|\d+[.)])\s+/, '').replace(/^[A-ZÄÖÜ]{1,5}:\s+/, '');
+    // Trenner: | oder || , Tabulator, Gedankenstrich mit Leerzeichen, Semikolon
+    let p;
+    if (/\|/.test(ln)) p = ln.replace(/^\|+/, '').replace(/\|+$/, '').split(/\s*\|+\s*/);
+    else if (/\t/.test(ln)) p = ln.split(/\t+/);
+    else if (/\s[–—]\s/.test(ln)) p = ln.split(/\s+[–—]\s+/);
+    else if (/\s-\s/.test(ln)) p = ln.split(/\s+-\s+/);
+    else if ((ln.match(/;/g) || []).length >= 1 && !/[.!?]\s*;/.test(ln)) p = ln.split(/\s*;\s*/);
+    else continue;
+    p = p.map(clean1);
+    if (p.length < 2 || !p[0] || !p[1] || p[0].length > 80) continue;
+    if (isHead(p[0], p[1])) continue;
+    if (/^(korrektur|fehler|richtig|falsch)\b/i.test(p[0])) continue;
     out.push({ w: p[0], de: p[1], ex: p[2] || '', exDe: p[3] || '' });
   }
-  return out;
+  if (out.length) return out;
+  // Tabelle, bei der jede Zelle in einer eigenen Zeile gelandet ist
+  const ls = lines.filter(Boolean).filter(x => !x.startsWith('```'));
+  for (let i = 0; i < ls.length - 1; i++) {
+    if (!isHead(clean1(ls[i]), clean1(ls[i + 1]))) continue;
+    let n = 2; while (i + n < ls.length && /^(beispiel|example|satz|übersetzung|translation|deutsche)/i.test(clean1(ls[i + n])) && n < 4) n++;
+    for (let k = i + n; k + 1 < ls.length; k += n) out.push({ w: clean1(ls[k]), de: clean1(ls[k + 1] || ''), ex: n > 2 ? clean1(ls[k + 2] || '') : '', exDe: n > 3 ? clean1(ls[k + 3] || '') : '' });
+    break;
+  }
+  return out.filter(o => o.w && o.de);
 }
 function parseReading(t) {
   const r = { title: '', sentences: [], words: [], questions: [] };
@@ -430,7 +451,7 @@ function pasteModal(title, hint, cb) {
 function importCards(hint) {
   pasteModal('Karten übernehmen', hint || 'Kopiere die Lernkarten-Liste aus ' + esc(asst().name) + ' (Kopieren-Symbol unter der Antwort) und füge sie hier ein.', txt => {
     const list = parseCardLines(txt);
-    if (!list.length) return toast('Keine Karten erkannt. Erwartet werden Zeilen wie: Wort | Deutsch | Beispiel | Übersetzung', 6000);
+    if (!list.length) { $('#pasteRes').innerHTML = '<div class="notice" style="margin-top:12px"><b>Keine Karten erkannt.</b> Kein Problem: Tippe auf den Knopf. Er kopiert eine Bitte an ' + esc(asst().name) + ', die Liste im passenden Format zu schicken. Füge sie im selben Chat ein, kopiere die neue Antwort und versuche es hier noch einmal.<div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="fixReq">Bitte kopieren</button></div></div>'; return; }
     ui.pack = list;
     $('#pasteRes').innerHTML = '<p class="small" style="margin-top:12px"><b>' + list.length + ' Karten erkannt.</b> Wähle aus, welche du lernen willst:</p><div class="list" style="max-height:40vh;overflow:auto">' + list.map((o, i) => '<label class="li" style="cursor:pointer"><input type="checkbox" value="' + i + '" checked style="width:20px;height:20px;accent-color:var(--acc)"><div class="grow"><div class="w' + ko() + '">' + esc(o.w) + '</div><div class="small">' + esc(o.de) + '</div>' + (o.ex ? '<div class="tiny muted' + ko() + '">' + esc(o.ex) + '</div>' : '') + '</div></label>').join('') + '</div>';
     const g = $('#pasteGo'); g.textContent = 'Auswahl hinzufügen'; g.dataset.act = 'packAdd';
@@ -733,6 +754,7 @@ const ACT = {
     ui.reading = L().reading = r; ui.readTr = false; save(); closeModal(); render(); scrollTo(0, 0);
   }),
   importCards: () => importCards(),
+  fixReq: async () => { try { await navigator.clipboard.writeText(FIX_REQ()); toast('Bitte kopiert. Jetzt in ' + asst().name + ' einfügen und senden.', 5000); } catch (e) { promptModal(FIX_REQ()); } },
   clipPaste: async () => { try { const t = await navigator.clipboard.readText(); if (!t) throw 0; $('#pasteT').value = t; } catch (e) { toast('Zugriff auf die Zwischenablage nicht möglich. Bitte lange ins Feld tippen → Einfügen.', 5000); $('#pasteT').focus(); } },
   pasteOk: () => ui.pasteCb?.($('#pasteT').value),
   packAdd: () => { const sel = $$('#pasteRes input:checked, #apRes input:checked').map(c => ui.pack[+c.value]); sel.forEach(o => addCustom(o)); closeModal(); render(); toast(sel.length + ' Wörter hinzugefügt. Sie kommen in deinen nächsten Lerneinheiten.'); },
