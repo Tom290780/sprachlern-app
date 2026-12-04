@@ -374,7 +374,7 @@ function chatPrompt(sid) {
     '2. Stell mir meistens eine einfache Frage, damit das Gespräch weitergeht.\n' +
     '3. Wenn ich Fehler mache, korrigiere sie kurz, bevor du antwortest: „Korrektur: falsch → richtig“ mit einer kurzen Erklärung auf Deutsch. Wenn alles stimmt, lob mich kurz.\n' +
     '4. Wenn ich ein Wort nicht weiß, schreibe ich es auf Deutsch. Sag mir dann, wie es auf ' + ln + ' heißt.\n' +
-    '5. Wenn ich „Fertig“ sage oder schreibe, beende das Rollenspiel. Gib mir dann in einem Codeblock meine Fehler und die neuen Wörter aus dem Gespräch als Lernkarten, eine pro Zeile, genau in diesem Format:\n' + CARD_FMT() + '\n\nFang jetzt bitte an und begrüße mich.';
+    '5. Wenn ich „Fertig“ sage oder schreibe, beende das Rollenspiel. Falls wir gerade im Sprachmodus sprechen, sag mir zuerst, dass ich den Sprachmodus beenden und „Fertig“ schriftlich schicken soll, denn die Liste muss schriftlich kommen. Gib mir dann in einem Codeblock meine Fehler und die neuen Wörter aus dem Gespräch als Lernkarten, eine pro Zeile, genau in diesem Format:\n' + CARD_FMT() + '\n\nFang jetzt bitte an und begrüße mich.';
 }
 function tutorPrompt(q) {
   const ln = LANGS[S.active].name;
@@ -396,11 +396,38 @@ function dictPrompt(q, de) {
   return 'Ich spreche Deutsch und lerne ' + ln + ' (Niveau ' + cefr() + '). Erkläre mir bitte kurz ' + (de ? 'wie man „' + q + '“ auf ' + ln + ' sagt' : 'was „' + q + '“ (' + ln + ') auf Deutsch bedeutet') + ': die häufigsten Übersetzungen (mit Wortart, ggf. Artikel/Geschlecht, förmlich oder locker), ein Aussprache-Hinweis für Deutschsprachige, zwei kurze Beispielsätze mit Übersetzung und Hinweise auf typische Fehler.' + (S.active === 'ko' ? ' Gib die Umschrift an.' : '') +
     '\n\nGib zum Schluss in einem Codeblock die wichtigsten Übersetzungen als Lernkarten, eine pro Zeile, in genau diesem Format:\n' + CARD_FMT();
 }
+// Format aus dem Sprachmodus: alles in einer Zeile, Karten mit || getrennt,
+// Wort und Beispiel oft als getrennte Paare: „Wort | Deutsch || Satz | Übersetzung“
+function parseSegments(txt, clean1, isHead) {
+  const out = []; let cur = null;
+  const words = x => x.split(/\s+/).filter(Boolean).length;
+  const isSent = x => (/[.?!]$/.test(x) && words(x) >= 3) || words(x) >= 5;
+  const segs = txt.replace(/```\w*/g, '\n').split(/\s*\|\|\s*|\n+/).map(x => x.trim()).filter(Boolean);
+  for (const sg of segs) {
+    let p = sg.replace(/^(?:[-*•]|\d+[.)])\s+/, '').split(/\s*\|\s*/).map(clean1).filter(Boolean);
+    if (!p.length || (p.length > 1 && isHead(p[0], p[1]))) continue;
+    if (p.length >= 4) { cur = { w: p[0], de: p[1], ex: p[2], exDe: p[3] }; out.push(cur); continue; }
+    if (p.length === 1) {
+      if (isSent(p[0])) { if (cur && !cur.ex) cur.ex = p[0]; continue; }
+      const tk = p[0].split(/\s+/);
+      p = tk.length === 2 ? tk : [p[0], p[0]];
+    }
+    if (p.length === 3) p = [p[0], p[1]];
+    if (isSent(p[0])) { if (cur && !cur.ex) { cur.ex = p[0]; cur.exDe = p[1]; } else { cur = { w: p[0], de: p[1], ex: '', exDe: '' }; out.push(cur); } continue; }
+    cur = { w: p[0], de: p[1].replace(/\.$/, ''), ex: '', exDe: '' }; out.push(cur);
+  }
+  // angehängtes Lob am Ende abschneiden („… haben? Great job today!“)
+  const last = out[out.length - 1];
+  if (last) { if (last.exDe) last.exDe = last.exDe.replace(/([.?!])\s+\S.*$/, '$1'); else last.de = last.de.replace(/([.?!])\s+\S.*$/, '$1'); }
+  return out.filter(o => o.w && o.de);
+}
 function parseCardLines(t) {
   const out = [];
   const clean1 = x => x.trim().replace(/^\*\*(.*)\*\*$/, '$1').replace(/^\*(.*)\*$/, '$1').replace(/^`(.*)`$/, '$1').replace(/^["„“](.*)["“”]$/, '$1').trim();
   const isHead = (a, b) => /^(wort|word|ausdruck|vokabel|französisch|englisch|niederländisch|koreanisch|english|français)/i.test(a) && /^(deutsch|bedeutung|german|übersetzung)/i.test(b);
   const lines = String(t || '').replace(/\r/g, '').split('\n').map(x => x.trim());
+  const txt = String(t || '');
+  if (/\|\|/.test(txt) && /[^|]\|[^|]/.test(txt)) { const seg = parseSegments(txt, clean1, isHead); if (seg.length) return seg; }
   for (let ln of lines) {
     if (!ln || ln.startsWith('```') || /^\|?[\s:|-]*-{3,}[\s:|-]*$/.test(ln)) continue;
     ln = ln.replace(/^(?:[-*•]|\d+[.)])\s+/, '').replace(/^[A-ZÄÖÜ]{1,5}:\s+/, '');
@@ -453,7 +480,10 @@ function importCards(hint) {
     const list = parseCardLines(txt);
     if (!list.length) { $('#pasteRes').innerHTML = '<div class="notice" style="margin-top:12px"><b>Keine Karten erkannt.</b> Kein Problem: Tippe auf den Knopf. Er kopiert eine Bitte an ' + esc(asst().name) + ', die Liste im passenden Format zu schicken. Füge sie im selben Chat ein, kopiere die neue Antwort und versuche es hier noch einmal.<div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="fixReq">Bitte kopieren</button></div></div>'; return; }
     ui.pack = list;
-    $('#pasteRes').innerHTML = '<p class="small" style="margin-top:12px"><b>' + list.length + ' Karten erkannt.</b> Wähle aus, welche du lernen willst:</p><div class="list" style="max-height:40vh;overflow:auto">' + list.map((o, i) => '<label class="li" style="cursor:pointer"><input type="checkbox" value="' + i + '" checked style="width:20px;height:20px;accent-color:var(--acc)"><div class="grow"><div class="w' + ko() + '">' + esc(o.w) + '</div><div class="small">' + esc(o.de) + '</div>' + (o.ex ? '<div class="tiny muted' + ko() + '">' + esc(o.ex) + '</div>' : '') + '</div></label>').join('') + '</div>';
+    $('#pasteRes').innerHTML = '<p class="small" style="margin-top:12px"><b>' + list.length + ' Karten erkannt.</b> Prüfe sie kurz: Du kannst jedes Feld antippen und korrigieren oder eine Karte abwählen.</p><div class="list" style="max-height:46vh;overflow:auto">' + list.map((o, i) => '<div class="li" style="align-items:flex-start"><input type="checkbox" value="' + i + '" checked aria-label="Karte übernehmen" style="width:22px;height:22px;margin-top:12px;accent-color:var(--acc);flex:none"><div class="grow pv" data-i="' + i + '" style="display:grid;gap:6px">' +
+      '<input type="text" data-f="w" value="' + esc(o.w) + '" placeholder="' + esc(LANGS[S.active].name) + '" class="' + ko().trim() + '" style="font-weight:700;min-height:40px;padding:6px 10px">' +
+      '<input type="text" data-f="de" value="' + esc(o.de) + '" placeholder="Deutsch" style="min-height:40px;padding:6px 10px">' +
+      '<details><summary class="tiny muted" style="cursor:pointer">' + (o.ex ? 'Beispiel: ' + esc(o.ex) : 'Beispielsatz hinzufügen') + '</summary><div style="display:grid;gap:6px;margin-top:6px"><input type="text" data-f="ex" value="' + esc(o.ex) + '" placeholder="Beispielsatz" class="' + ko().trim() + '" style="min-height:40px;padding:6px 10px"><input type="text" data-f="exDe" value="' + esc(o.exDe) + '" placeholder="Übersetzung des Beispiels" style="min-height:40px;padding:6px 10px"></div></details></div></div>').join('') + '</div>';
     const g = $('#pasteGo'); g.textContent = 'Auswahl hinzufügen'; g.dataset.act = 'packAdd';
   });
 }
@@ -464,7 +494,7 @@ function vChatExt() {
     (sc ? '<div class="card" style="margin-top:16px;border:2px solid var(--acc)"><h2>' + sc.t + '</h2><ol class="small" style="padding-left:1.2em">' +
       '<li>Tippe auf <b>„In ' + a + ' starten“</b>. ' + openHint() + '</li>' +
       '<li>Antworte schriftlich oder tippe in ' + a + ' auf das <b>Sprach-Symbol</b> und sprich frei, wie am Telefon.</li>' +
-      '<li>Sag oder schreib zum Schluss <b>„Fertig“</b>. Dann bekommst du deine Fehler und neuen Wörter als Liste. Kopiere sie und tippe hier auf <b>„Karten übernehmen“</b>, damit sie in deine Wiederholungen kommen.</li></ol>' +
+      '<li>Zum Schluss: Beende den Sprachmodus (falls aktiv) und <b>schreib „Fertig“</b>. Im Sprachmodus kommt die Liste sonst ohne Zeilen an. Dann bekommst du deine Fehler und neuen Wörter als Liste. Kopiere sie und tippe hier auf <b>„Karten übernehmen“</b>, damit sie in deine Wiederholungen kommen.</li></ol>' +
       '<div class="row"><button class="btn pri big" data-act="extChat" data-s="' + sc.id + '">In ' + a + ' starten</button><button class="btn" data-act="importCards">Karten übernehmen</button></div></div>' : '') +
     '<h3 style="margin-top:20px">' + (sc ? 'Andere Situation' : 'Situation wählen') + '</h3><div class="grid2">' + SCENES.map(s => '<button class="unit" style="grid-template-columns:minmax(0,1fr);margin:0' + (s.id === st.extScene ? ';border-color:var(--acc);background:var(--acc-soft)' : '') + '" data-act="extScene" data-s="' + s.id + '"><span><b>' + s.t + '</b><br><span class="small muted">' + s.d + '</span></span></button>').join('') + '</div>';
 }
@@ -757,7 +787,9 @@ const ACT = {
   fixReq: async () => { try { await navigator.clipboard.writeText(FIX_REQ()); toast('Bitte kopiert. Jetzt in ' + asst().name + ' einfügen und senden.', 5000); } catch (e) { promptModal(FIX_REQ()); } },
   clipPaste: async () => { try { const t = await navigator.clipboard.readText(); if (!t) throw 0; $('#pasteT').value = t; } catch (e) { toast('Zugriff auf die Zwischenablage nicht möglich. Bitte lange ins Feld tippen → Einfügen.', 5000); $('#pasteT').focus(); } },
   pasteOk: () => ui.pasteCb?.($('#pasteT').value),
-  packAdd: () => { const sel = $$('#pasteRes input:checked, #apRes input:checked').map(c => ui.pack[+c.value]); sel.forEach(o => addCustom(o)); closeModal(); render(); toast(sel.length + ' Wörter hinzugefügt. Sie kommen in deinen nächsten Lerneinheiten.'); },
+  packAdd: () => {
+    $$('#pasteRes .pv').forEach(d => { const o = ui.pack[+d.dataset.i]; $$('input[data-f]', d).forEach(inp => { o[inp.dataset.f] = inp.value.trim(); }); });
+    const sel = $$('#pasteRes input[type=checkbox]:checked, #apRes input:checked').map(c => ui.pack[+c.value]).filter(o => o.w && o.de); sel.forEach(o => addCustom(o)); closeModal(); render(); toast(sel.length + ' Wörter hinzugefügt. Sie kommen in deinen nächsten Lerneinheiten.'); },
   dictExt: () => { const q = ($('#dictQ')?.value || '').trim(); if (!q) return toast('Gib zuerst ein Wort oder einen Satz ein.'); openAssistant(dictPrompt(q, ui.dictDir === 'de')); setTimeout(() => importCards('Wenn du die Lernkarten aus ' + esc(asst().name) + ' übernehmen möchtest: dort kopieren und hier einfügen.'), 400); },
   aiPackExt: () => { const t = $('#apT').value.trim(); if (!t) return toast('Bitte ein Thema eingeben.'); openAssistant(packPrompt(t, $('#apN').value)); importCards('Wenn ' + esc(asst().name) + ' die Liste erstellt hat: dort kopieren (Kopieren-Symbol unter der Antwort) und hier einfügen.'); },
   hangulQuiz: el => hangulSession(+el.dataset.g),
