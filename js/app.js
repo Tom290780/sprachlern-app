@@ -21,6 +21,23 @@ const LEVELS = [['', 'Automatisch (nach Lernstand)'], ['A0', 'A0 – ganz ohne V
 const spk = (text, l = S.active, cls = 'speak') => '<button class="' + cls + '" data-act="say" data-t="' + esc(text) + '" data-l="' + l + '" aria-label="Vorlesen">' + IC.spk + '</button>';
 const rom = w => S.active === 'ko' && S.settings.romanize ? '<span class="muted small"> [' + esc(roman(w)) + ']</span>' : '';
 const ko = () => S.active === 'ko' ? ' ko' : '';
+const romLine = (t, cls = 'muted small') => S.active === 'ko' && S.settings.romanize && /[\uAC00-\uD7A3]/.test(t || '') ? '<span class="' + cls + '" style="display:block">[' + esc(roman(t)) + ']</span>' : '';
+// Koreanische Stellen in deutschen Texten (z. B. Notizen) antippbar machen, mit Umschrift
+function linkKo(t) {
+  const re = /[\uAC00-\uD7A3]+(?:\s+[\uAC00-\uD7A3]+)*/g; let out = '', last = 0, m;
+  while ((m = re.exec(t))) {
+    out += esc(t.slice(last, m.index)) + '<span class="kt ko" data-act="say" data-t="' + esc(m[0]) + '" data-l="ko">' + esc(m[0]) + '</span>' + (S.settings.romanize ? ' <span class="muted">[' + esc(roman(m[0])) + ']</span>' : '');
+    last = m.index + m[0].length;
+  }
+  return out + esc(t.slice(last));
+}
+function pronScore(alts, it) {
+  const r = x => S.active === 'ko' ? roman(x) : x; // Koreanisch buchstabenweise vergleichen (feiner als Silben)
+  const best = Math.max(0, ...alts.map(a => Math.max(...variants(it.w).map(v => similarity(r(a), r(v))))));
+  const pct = Math.round(best * 100);
+  const lvl = best >= 0.9 ? 'ok' : best >= 0.6 ? 'hard' : 'bad';
+  return { best, pct, lvl, html: '<div class="pron ' + lvl + '"><b>' + pct + ' %</b><span>' + (lvl === 'ok' ? 'Sehr gut ausgesprochen!' : lvl === 'hard' ? 'Fast! Hör dir das Original nochmal an.' : 'Das klang noch anders. Nochmal versuchen?') + '<br><span class="tiny">Erkannt: „' + esc(alts[0] || '') + '“</span></span></div>' };
+}
 function toast(msg, ms = 2600) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.append(t);
   setTimeout(() => t.remove(), ms);
@@ -124,7 +141,7 @@ function vUnit(n) {
     '<div class="list">' + ids.map(id => {
       const it = item(id), c = cs[id];
       const st = !c ? '<span class="chip">neu</span>' : c.reps === 0 ? '<span class="chip">bereit</span>' : c.s >= 21 ? '<span class="chip acc">sicher</span>' : '<span class="chip acc">gelernt</span>';
-      return '<div class="li">' + spk(clean(it.w)) + '<div class="grow"><div class="w' + ko() + '">' + esc(it.w) + rom(clean(it.w)) + '</div><div class="small">' + esc(it.de) + '</div><div class="tiny muted' + ko() + '">' + esc(it.ex) + '</div></div>' + st + '</div>';
+      return '<div class="li">' + spk(clean(it.w)) + '<div class="grow"><div class="w' + ko() + '">' + esc(it.w) + rom(clean(it.w)) + '</div><div class="small">' + esc(it.de) + '</div><div class="tiny muted' + ko() + '">' + esc(it.ex) + romLine(it.ex, 'tiny muted') + '</div></div>' + st + '</div>';
     }).join('') + '</div>';
 }
 function vHangul() {
@@ -141,7 +158,7 @@ function vLesen() {
     (!aiOn() ? '<div class="card soft"><p class="small">' + esc(asst().name) + ' schreibt dir einen kurzen Text auf deinem Niveau (' + cefr() + '), der vor allem deine gelernten Wörter nutzt.</p><label class="f" for="rdTopic">Thema (optional)</label><input id="rdTopic" type="text" placeholder="z. B. Ein Tag in Paris, Frühstück, Mein Hobby"><ol class="small" style="padding-left:1.2em;margin:12px 0"><li>Tippe auf „Text in ' + esc(asst().name) + ' erstellen“. ' + openHint() + '</li><li>Kopiere die Antwort dort (Kopieren-Symbol unter der Antwort).</li><li>Tippe hier auf „Text übernehmen“.</li></ol><div class="row"><button class="btn pri" data-act="extReading">' + IC.spark + ' Text in ' + esc(asst().name) + ' erstellen</button><button class="btn" data-act="pasteReading">Text übernehmen</button></div></div>' :
     '<div class="card soft"><label class="f" for="rdTopic">Thema (optional)</label><input id="rdTopic" type="text" placeholder="z. B. Ein Tag in Paris, Frühstück, Mein Hobby"><div class="row" style="margin-top:12px"><button class="btn pri" data-act="genReading"' + (ui.busy ? ' disabled' : '') + '>' + IC.spark + (ui.busy ? ' Wird geschrieben …' : ' Neuen Text erstellen') + '</button><span class="small muted">Niveau: ' + cefr() + '</span></div></div>') +
     (r ? '<div class="card read' + ko() + '"><div class="row between"><h2 style="margin:0">' + esc(r.title) + '</h2><span class="row"><button class="btn sm" data-act="readAll">' + IC.spk + ' Alles vorlesen</button><button class="btn sm" data-act="toggleTr">' + (ui.readTr ? 'Übersetzung aus' : 'Übersetzung an') + '</button></span></div><p class="tiny muted" style="margin:6px 0 12px">Tippe auf einen Satz, um ihn zu hören.</p>' +
-      r.sentences.map((s, i) => '<p data-act="sayIdx" data-i="' + i + '">' + esc(s.t) + (ui.readTr ? '<br><span class="small muted" style="font-family:Figtree">' + esc(s.de) + '</span>' : '') + '</p>').join('') + '</div>' +
+      r.sentences.map((s, i) => '<p data-act="sayIdx" data-i="' + i + '">' + esc(s.t) + romLine(s.t, 'small muted') + (ui.readTr ? '<br><span class="small muted" style="font-family:Figtree">' + esc(s.de) + '</span>' : '') + '</p>').join('') + '</div>' +
       (r.words?.length ? '<h3>Wörter aus dem Text</h3><div class="list">' + r.words.map((w, i) => '<div class="li">' + spk(w.w) + '<div class="grow"><div class="w' + ko() + '">' + esc(w.w) + rom(w.w) + '</div><div class="small">' + esc(w.de) + '</div></div><button class="btn sm" data-act="addReadWord" data-i="' + i + '">' + IC.plus + ' Karte</button></div>').join('') + '</div>' : '') +
       (r.questions?.length ? '<div class="card" style="margin-top:14px"><h3>Verständnisfragen</h3>' + r.questions.map(q => '<details style="margin-bottom:8px"><summary>' + esc(q.q) + '</summary><p class="small muted" style="margin-top:4px">' + esc(q.a) + '</p></details>').join('') + '</div>' : '')
       : '<div class="empty">Noch kein Text. Erstelle einen Text, der zu deinem Wortschatz passt.</div>');
@@ -201,7 +218,7 @@ function dictLocal() {
   if (!hits.length) return '';
   return '<h3>Aus deinem Kurs</h3><div class="list">' + hits.map(it => {
     const c = L().cards[it.id];
-    return '<div class="li">' + spk(clean(it.w)) + '<div class="grow"><div class="w' + ko() + '">' + esc(it.w) + rom(clean(it.w)) + '</div><div class="small">' + esc(it.de) + '</div><div class="tiny muted' + ko() + '">' + esc(it.ex) + '</div></div>' + (c ? '<span class="chip acc">' + fmtDue(c) + '</span>' : '<button class="btn sm" data-act="learnId" data-id="' + it.id + '">' + IC.plus + ' Lernen</button>') + '</div>';
+    return '<div class="li">' + spk(clean(it.w)) + '<div class="grow"><div class="w' + ko() + '">' + esc(it.w) + rom(clean(it.w)) + '</div><div class="small">' + esc(it.de) + '</div><div class="tiny muted' + ko() + '">' + esc(it.ex) + romLine(it.ex, 'tiny muted') + '</div></div>' + (c ? '<span class="chip acc">' + fmtDue(c) + '</span>' : '<button class="btn sm" data-act="learnId" data-id="' + it.id + '">' + IC.plus + ' Lernen</button>') + '</div>';
   }).join('') + '</div>';
 }
 function dictResHTML() {
@@ -370,7 +387,7 @@ const FIX_REQ = () => 'Gib mir die komplette Liste bitte noch einmal in einer ei
 function chatPrompt(sid) {
   const sc = SCENES.find(s => s.id === sid) || SCENES[0], ln = LANGS[S.active].name;
   return learnerCtx() + '\n\nLass uns ein Gespräch auf ' + ln + ' als Rollenspiel üben. Situation: ' + sc.t + ' (' + sc.d + '). Du spielst die passende Rolle, z. B. Kellner, Rezeptionistin, Passant oder neue Bekanntschaft. Ich spiele mich selbst.\n\nRegeln:\n' +
-    '1. Sprich mit mir auf ' + ln + ', in 1 bis 3 kurzen Sätzen, passend zu meinem Niveau.' + (easy() ? ' Nutze sehr einfache, häufige Wörter und schreib unter jede deiner Nachrichten die deutsche Übersetzung in Klammern.' : '') + koHint() + '\n' +
+    '1. Sprich mit mir auf ' + ln + ', in 1 bis 3 kurzen Sätzen, passend zu meinem Niveau.' + (easy() ? ' Nutze sehr einfache, häufige Wörter.' : '') + ' Übersetze deine Nachrichten NICHT automatisch ins Deutsche. Nur wenn ich „Übersetzung“ oder „Was heißt das?“ sage, übersetze deine letzte Nachricht kurz. Wenn ich etwas offensichtlich nicht verstehe, sag es noch einmal einfacher auf ' + ln + '.' + koHint() + '\n' +
     '2. Stell mir meistens eine einfache Frage, damit das Gespräch weitergeht.\n' +
     '3. Wenn ich Fehler mache, korrigiere sie kurz, bevor du antwortest: „Korrektur: falsch → richtig“ mit einer kurzen Erklärung auf Deutsch. Wenn alles stimmt, lob mich kurz.\n' +
     '4. Wenn ich ein Wort nicht weiß, schreibe ich es auf Deutsch. Sag mir dann, wie es auf ' + ln + ' heißt.\n' +
@@ -497,7 +514,7 @@ function vChatExt() {
   return '<h1>Gespräche üben</h1><p class="muted">Du übst mit ' + a + '. Polyglott schreibt die Anleitung dafür: Rolle, dein Niveau, deine gelernten Wörter und dass deine Fehler korrigiert werden.</p>' + lv +
     (sc ? '<div class="card" style="margin-top:16px;border:2px solid var(--acc)"><h2>' + sc.t + '</h2><ol class="small" style="padding-left:1.2em">' +
       '<li>Tippe auf <b>„In ' + a + ' starten“</b>. ' + openHint() + '</li>' +
-      '<li>Antworte schriftlich oder tippe in ' + a + ' auf das <b>Sprach-Symbol</b> und sprich frei, wie am Telefon.</li>' +
+      '<li>Antworte schriftlich oder tippe in ' + a + ' auf das <b>Sprach-Symbol</b> und sprich frei, wie am Telefon. Verstehst du etwas nicht, sag oder schreib <b>„Übersetzung“</b>.</li>' +
       '<li>Zum Schluss: Beende den Sprachmodus (falls aktiv) und <b>schreib „Fertig“</b>. Im Sprachmodus kommt die Liste sonst ohne Zeilen an. Dann bekommst du deine Fehler und neuen Wörter als Liste. Kopiere sie und tippe hier auf <b>„Karten übernehmen“</b>, damit sie in deine Wiederholungen kommen.</li></ol>' +
       '<div class="row"><button class="btn pri big" data-act="extChat" data-s="' + sc.id + '">In ' + a + ' starten</button><button class="btn" data-act="importCards">Karten übernehmen</button></div></div>' : '') +
     '<h3 style="margin-top:20px">' + (sc ? 'Andere Situation' : 'Situation wählen') + '</h3><div class="grid2">' + SCENES.map(s => '<button class="unit" style="grid-template-columns:minmax(0,1fr);margin:0' + (s.id === st.extScene ? ';border-color:var(--acc);background:var(--acc-soft)' : '') + '" data-act="extScene" data-s="' + s.id + '"><span><b>' + s.t + '</b><br><span class="small muted">' + s.d + '</span></span></button>').join('') + '</div>';
@@ -651,25 +668,27 @@ function renderSession() {
   const cur = s.q[s.i]; s.answered = false; s.cur = cur;
   if (s.kind === 'vocab' && !cur.type) cur.type = pickType(cur.id);
   if (s.kind === 'vocab' && cur.type === 'recall') cur.type = S.active === 'ko' ? (hasTTS('ko') ? pick(['mc2', 'listen']) : 'mc2') : pick(['type', hasTTS(S.active) ? 'dict' : 'type']);
-  const pct = s.i / s.q.length * 100;
+  const base = s.q.filter(x => !x.retry).length, doneBase = s.q.slice(0, s.i).filter(x => !x.retry).length;
+  const pct = doneBase / Math.max(1, base) * 100;
+  const label = cur.retry ? 'Wiederholung' : (doneBase + 1) + '/' + base;
   let el = $('#sess');
   if (!el) { el = document.createElement('div'); el.id = 'sess'; el.className = 'session'; document.body.append(el); document.body.style.overflow = 'hidden'; }
   const ex = s.kind === 'hangul' ? hangulEx(cur) : exercise(cur);
-  el.innerHTML = '<div class="shead"><button class="iconbtn" data-act="quitSess" aria-label="Beenden">' + IC.x + '</button><div class="bar"><i style="width:' + pct + '%"></i></div><span class="small muted">' + (s.i + 1) + '/' + s.q.length + '</span></div>' +
-    '<div class="sbody">' + ex.body + '</div><div class="sfoot" id="sfoot"><div class="in">' + ex.foot + '</div></div>';
+  el.innerHTML = '<div class="shead"><button class="iconbtn" data-act="quitSess" aria-label="Beenden">' + IC.x + '</button><div class="bar"><i style="width:' + pct + '%"></i></div><span class="small muted">' + label + '</span></div>' +
+    '<div class="sbody">' + (cur.retry ? '<div><span class="chip acc" style="margin-bottom:10px">Noch einmal üben</span></div>' : '') + ex.body + '</div><div class="sfoot" id="sfoot"><div class="in">' + ex.foot + '</div></div>';
   ex.mount?.();
   const inp = $('#ans'); if (inp) setTimeout(() => inp.focus(), 60);
 }
 function exercise(cur) {
   const it = item(cur.id), l = S.active, w = clean(it.w);
-  const exLine = '<p class="q-ex' + ko() + '" style="margin-top:14px">' + esc(it.ex) + ' ' + spk(it.ex) + '</p><p class="muted">' + esc(it.exDe) + '</p>';
+  const exLine = it.ex ? '<p class="q-ex' + ko() + '" style="margin-top:14px">' + esc(it.ex) + ' ' + spk(it.ex) + '</p>' + romLine(it.ex) + '<p class="muted">' + esc(it.exDe) + '</p>' : '';
+  const speakBox = '<div class="card soft" style="margin-top:14px;padding:14px"><div class="row"><button class="btn" data-act="introSpeak" id="micBtn">' + IC.mic + ' Nachsprechen</button><span class="small muted">' + (SR ? 'Sprich das Wort, die App bewertet deine Aussprache.' : 'Aussprache-Bewertung: In diesem Browser ist keine Spracherkennung verfügbar.') + '</span></div><div id="heard"></div></div>';
   const checkFoot = '<div class="row between"><button class="btn ghost" data-act="dontKnow">Weiß ich nicht</button><button class="btn pri big" data-act="checkAns">Prüfen</button></div>';
   switch (cur.type) {
     case 'intro':
       return {
         body: '<div class="q-kind">Neues Wort</div><div class="row" style="align-items:center">' + spk(w) + '<div class="q-word' + ko() + '">' + esc(it.w) + '</div></div>' + (l === 'ko' && S.settings.romanize ? '<div class="muted">[' + esc(roman(w)) + ']</div>' : '') +
-          '<p style="font-size:22px;font-weight:650;margin:6px 0">' + esc(it.de) + '</p>' + exLine + (it.note ? '<div class="notice info small">' + esc(it.note) + '</div>' : '') +
-          '<p class="tiny muted" style="margin-top:auto">Tipp: Sprich das Wort laut nach. Das verankert es besser im Gedächtnis.</p>',
+          '<p style="font-size:22px;font-weight:650;margin:6px 0">' + esc(it.de) + '</p>' + exLine + (it.note ? '<div class="notice info small">' + linkKo(it.note) + '</div>' : '') + speakBox,
         foot: '<div class="row" style="justify-content:flex-end"><button class="btn pri big" data-act="next">Weiter</button></div>',
         mount: () => { if (!L().cards[cur.id]) { addCard(cur.id); sess.newc++; LG().neu++; save(); } if (S.settings.autoSpeak) say(w); }
       };
@@ -682,7 +701,7 @@ function exercise(cur) {
         : cur.type === 'mc2' ? '<div class="q-kind">Wie sagt man das auf ' + LANGS[l].name + '?</div><div class="q-word">' + esc(it.de) + '</div>'
           : '<div class="q-kind">Hör zu: Welches Wort ist das?</div><button class="mic" data-act="say" data-t="' + esc(w) + '" data-l="' + l + '" aria-label="Nochmal hören">' + IC.spk + '</button>';
       return {
-        body: head + '<div class="opts">' + opts.map((o, k) => '<button class="opt' + (field === 'w' ? ko() : '') + '" data-act="mcPick" data-id="' + o.id + '"><span class="muted tiny">' + (k + 1) + '</span>&nbsp; ' + esc(o[field]) + '</button>').join('') + '</div>',
+        body: head + '<div class="opts">' + opts.map((o, k) => '<button class="opt' + (field === 'w' ? ko() : '') + '" data-act="mcPick" data-id="' + o.id + '"><span class="muted tiny">' + (k + 1) + '</span>&nbsp; ' + esc(o[field]) + (field === 'w' ? romLine(clean(o.w), 'muted small optrom') : '') + '</button>').join('') + '</div>',
         foot: '<div class="row" style="justify-content:flex-start"><button class="btn ghost" data-act="dontKnow">Weiß ich nicht</button></div>',
         mount: () => { if (cur.type !== 'mc2' && S.settings.autoSpeak || cur.type === 'listen') say(w); }
       };
@@ -731,9 +750,9 @@ function grade(g, msg, extra = '') {
       if (!isRetry || g === 1) review(c, g);
       LG().rev++; if (g > 1) LG().ok++;
       if (!s.rated.has(cur.id)) { s.rated.add(cur.id); g > 1 ? s.ok++ : s.bad++; }
-      if (g === 1 && (s.retries[cur.id] || 0) < 2) {
+      if (g === 1 && !cur.retry && (s.retries[cur.id] || 0) < 1) {
         s.retries[cur.id] = (s.retries[cur.id] || 0) + 1;
-        s.q.splice(Math.min(s.q.length, s.i + 4), 0, { id: cur.id, type: s.mode === 'flip' ? 'flip' : 'mc2' });
+        s.q.splice(Math.min(s.q.length, s.i + 4), 0, { id: cur.id, type: s.mode === 'flip' ? 'flip' : 'mc2', retry: true });
       }
       save();
     }
@@ -742,7 +761,7 @@ function grade(g, msg, extra = '') {
   const it = s.kind === 'vocab' ? item(cur.id) : null;
   const foot = $('#sfoot');
   foot.className = 'sfoot ' + (g === 1 ? 'bad' : g === 2 ? 'hard' : 'ok');
-  const sol = it ? '<div class="row" style="margin-top:4px">' + spk(clean(it.w)) + '<span><b class="' + ko().trim() + '" style="font-size:19px">' + esc(it.w) + '</b>' + rom(clean(it.w)) + ' = ' + esc(it.de) + '<br><span class="small' + ko() + '">' + esc(it.ex) + '</span></span></div>' : '';
+  const sol = it ? '<div class="row" style="margin-top:4px">' + spk(clean(it.w)) + '<span><b class="' + ko().trim() + '" style="font-size:19px">' + esc(it.w) + '</b>' + rom(clean(it.w)) + ' = ' + esc(it.de) + '<br><span class="small' + ko() + '">' + esc(it.ex) + '</span>' + romLine(it.ex, 'tiny muted') + '</span></div>' : '';
   foot.innerHTML = '<div class="in"><div class="row between" style="align-items:flex-end"><div style="flex:1"><b style="font-size:19px;color:' + (g === 1 ? 'var(--bad)' : g === 2 ? 'var(--warn)' : 'var(--ok)') + '">' + esc(msg || (g === 1 ? 'Noch nicht ganz.' : 'Richtig!')) + '</b>' + extra + (g < 3 || cur.type === 'type' || cur.type === 'dict' || cur.type === 'cloze' ? sol : '') + '</div><button class="btn pri big" data-act="next" id="nextBtn">Weiter</button></div></div>';
   if (it && g > 1 && S.settings.autoSpeak && cur.type !== 'listen' && cur.type !== 'mc') say(clean(it.w));
   $('#ans')?.setAttribute('readonly', '');
@@ -946,12 +965,22 @@ const ACT = {
   flip: () => {
     if (sess.flipped) return; sess.flipped = true;
     const it = item(sess.cur.id), w = clean(it.w);
-    $('#flash').outerHTML = '<div class="flash" id="flash"><div class="q-word' + ko() + '">' + esc(it.w) + '</div>' + (S.active === 'ko' && S.settings.romanize ? '<div class="muted">[' + esc(roman(w)) + ']</div>' : '') + '<div style="margin:6px 0 12px">' + spk(w) + '</div><p class="muted">' + esc(it.de) + '</p><p class="' + ko().trim() + '">' + esc(it.ex) + '</p><p class="small muted">' + esc(it.exDe) + '</p></div>';
+    $('#flash').outerHTML = '<div class="flash" id="flash"><div class="q-word' + ko() + '">' + esc(it.w) + '</div>' + (S.active === 'ko' && S.settings.romanize ? '<div class="muted">[' + esc(roman(w)) + ']</div>' : '') + '<div style="margin:6px 0 12px">' + spk(w) + '</div><p class="muted">' + esc(it.de) + '</p><p class="' + ko().trim() + '">' + esc(it.ex) + romLine(it.ex) + '</p><p class="small muted">' + esc(it.exDe) + '</p></div>';
     $('#sfoot').innerHTML = '<div class="in"><div class="rate"><button class="btn" data-act="rate" data-g="1" style="color:var(--bad)">Nochmal<small>vergessen · 1</small></button><button class="btn" data-act="rate" data-g="2">Schwer<small>mit Mühe · 2</small></button><button class="btn" data-act="rate" data-g="3" style="color:var(--ok)">Gut<small>gewusst · 3</small></button><button class="btn" data-act="rate" data-g="4">Leicht<small>sofort · 4</small></button></div></div>';
     if (S.settings.autoSpeak) say(w);
   },
   rate: el => { sess.flipped = false; grade(+el.dataset.g); },
   noSpeak: () => { sess.noSpeak = true; sess.answered = true; next(); },
+  introSpeak: async el => {
+    if (recog) { recog.stop(); return; }
+    const it = item(sess.cur.id);
+    el.classList.add('pri'); el.innerHTML = IC.mic + ' Ich höre zu …';
+    try {
+      const alts = await listen();
+      $('#heard').innerHTML = alts.length ? pronScore(alts, it).html : '<p class="small muted" style="margin:10px 0 0">Nichts erkannt. Nochmal versuchen?</p>';
+    } catch (e) { $('#heard').innerHTML = '<p class="small" style="margin:10px 0 0;color:var(--bad)">' + esc(e.message) + '</p>'; }
+    if (el.isConnected) { el.classList.remove('pri'); el.innerHTML = IC.mic + ' Nochmal sprechen'; }
+  },
   speakTry: async el => {
     if (sess.answered) return;
     if (recog) { recog.stop(); return; }
@@ -961,9 +990,8 @@ const ACT = {
       const alts = await listen();
       el.classList.remove('live');
       if (!alts.length) { $('#heard').textContent = 'Nichts erkannt. Nochmal versuchen?'; return; }
-      const best = Math.max(...alts.map(a => Math.max(...variants(it.w).map(v => similarity(a, v)))));
-      const g = best >= 0.8 ? 3 : best >= 0.55 ? 2 : 1;
-      grade(g, g === 3 ? 'Sehr gut ausgesprochen!' : g === 2 ? 'Fast! Hör dir das Original nochmal an.' : 'Das klang noch anders.', '<div class="small">Erkannt: „' + esc(alts[0]) + '“ · Übereinstimmung ' + Math.round(best * 100) + ' %</div>');
+      const r = pronScore(alts, it), g = r.lvl === 'ok' ? 3 : r.lvl === 'hard' ? 2 : 1;
+      grade(g, g === 3 ? 'Sehr gut ausgesprochen!' : g === 2 ? 'Fast!' : 'Das klang noch anders.', r.html);
     } catch (e) { el.classList.remove('live'); $('#heard').textContent = e.message; }
   }
 };
